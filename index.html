@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Acts&Bridge 맛집 지도</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Black+Han+Sans&display=swap" rel="stylesheet">
+
+<!-- Leaflet: CSS 먼저, JS 나중 (순서 중요!) -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+
+<style>
+/* ─── CSS 변수 ─── */
+:root{
+  --bg:#0f0e0c;--sf:#1a1916;--sf2:#232220;--bd:#2e2c28;
+  --ac:#e8a435;--ac2:#c97b2e;--tx:#f0ece2;--mu:#8a8470;
+  --ko:#d94f3d;--we:#4a90d9;--ja:#9b59b6;
+  --bu:#27ae60;--ca:#e67e22;--ch:#e74c3c;--r:12px;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{width:100%;overflow-x:hidden;}
+body{background:var(--bg);color:var(--tx);font-family:'Noto Sans KR',sans-serif;min-height:100vh;}
+
+/* ─── HEADER ─── */
+header{background:linear-gradient(135deg,#1a1510,#0f0e0c);border-bottom:1px solid var(--bd);
+  padding:14px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:3000;}
+.logo{width:32px;height:32px;background:var(--ac);border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;}
+header h1{font-family:'Black Han Sans',sans-serif;font-size:clamp(1rem,4vw,1.3rem);letter-spacing:-.5px;white-space:nowrap;}
+header h1 em{color:var(--ac);font-style:normal;}
+.hsub{font-size:.68rem;color:var(--mu);margin-left:auto;white-space:nowrap;}
+
+/* ─── NAV ─── */
+.nav{display:flex;border-bottom:1px solid var(--bd);background:var(--sf);
+  position:sticky;top:61px;z-index:2000;overflow-x:auto;-webkit-overflow-scrolling:touch;}
+.nav::-webkit-scrollbar{display:none;}
+.ntab{flex-shrink:0;padding:11px 14px;font-size:.8rem;font-weight:500;color:var(--mu);
+  cursor:pointer;border-bottom:2px solid transparent;transition:all .2s;
+  font-family:'Noto Sans KR',sans-serif;background:none;
+  border-top:none;border-left:none;border-right:none;white-space:nowrap;}
+.ntab:hover{color:var(--tx);}
+.ntab.active{color:var(--ac);border-bottom-color:var(--ac);font-weight:700;}
+
+/* ─── PAGES ─── */
+.page{display:none;}
+.page.active{display:block;}
+
+/* ─────────────── MAP ─────────────── */
+/* 핵심: map 컨테이너에 반드시 명시적 height */
+#map{width:100%;height:420px;}
+@media(max-width:600px){#map{height:300px;}}
+
+/* Leaflet 팝업 커스텀 */
+.leaflet-popup-content-wrapper{
+  background:#1a1916 !important;
+  border:1.5px solid #e8a435 !important;
+  border-radius:12px !important;
+  box-shadow:0 6px 24px rgba(0,0,0,.65) !important;
+  padding:0 !important;
+  color:#f0ece2 !important;
+}
+.leaflet-popup-content{margin:0 !important;min-width:165px;max-width:220px;}
+.leaflet-popup-tip{background:#e8a435 !important;}
+.leaflet-popup-close-button{
+  color:#8a8470 !important;top:7px !important;right:9px !important;
+  font-size:16px !important;padding:0 !important;
+}
+.leaflet-popup-close-button:hover{color:#f0ece2 !important;}
+
+.pop-inner{padding:13px 15px 13px;}
+.pop-name{font-weight:700;font-size:.92rem;color:#e8a435;margin-bottom:3px;}
+.pop-sub{font-size:.7rem;color:#8a8470;margin-bottom:5px;}
+.pop-desc{font-size:.75rem;color:#f0ece2;line-height:1.5;margin-bottom:9px;}
+.pop-btns{display:flex;gap:6px;flex-wrap:wrap;}
+.pop-rv{font-size:.7rem;color:#e8a435;background:rgba(232,164,53,.12);
+  border:1px solid rgba(232,164,53,.3);border-radius:16px;padding:4px 10px;
+  cursor:pointer;font-family:'Noto Sans KR',sans-serif;}
+.pop-km{font-size:.7rem;color:#3c1e1e;background:#fee500;border:none;
+  border-radius:16px;padding:4px 10px;cursor:pointer;
+  font-family:'Noto Sans KR',sans-serif;font-weight:700;
+  text-decoration:none;display:inline-flex;align-items:center;}
+
+/* 커스텀 마커 */
+.pin-church{
+  width:36px;height:36px;background:#e8a435;border-radius:8px;
+  display:flex;align-items:center;justify-content:center;font-size:18px;
+  border:2.5px solid #fff;box-shadow:0 3px 10px rgba(232,164,53,.5);
+}
+.pin-rest{
+  width:30px;height:30px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;color:#fff;
+  border:2.5px solid rgba(255,255,255,.9);
+  box-shadow:0 2px 8px rgba(0,0,0,.4);
+  font-family:'Noto Sans KR',sans-serif;
+}
+
+/* ─── LIST ─── */
+.cat-section{padding:20px 16px 0;max-width:900px;margin:0 auto;}
+.sec-label{font-size:.65rem;letter-spacing:2px;text-transform:uppercase;color:var(--mu);margin-bottom:8px;}
+.cat-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px;}
+.ctab{padding:6px 14px;border-radius:40px;border:1.5px solid var(--bd);background:var(--sf);
+  color:var(--mu);font-size:.78rem;font-weight:500;cursor:pointer;transition:all .2s;
+  font-family:'Noto Sans KR',sans-serif;display:flex;align-items:center;gap:5px;}
+.ctab:hover{border-color:var(--ac);color:var(--tx);}
+.ctab.active{background:var(--ac);color:#0f0e0c;border-color:var(--ac);font-weight:700;}
+.ctab.active .cdot{background:#0f0e0c!important;}
+.cdot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+.list-wrap{padding:0 16px 40px;max-width:900px;margin:0 auto;}
+.cat-hd{font-family:'Black Han Sans',sans-serif;font-size:1.1rem;margin-bottom:12px;
+  padding-bottom:8px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:8px;}
+.cbadge{font-size:.66rem;padding:2px 8px;border-radius:20px;font-family:'Noto Sans KR',sans-serif;font-weight:700;}
+.rest-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px;margin-bottom:24px;}
+.rcard{background:var(--sf);border:1px solid var(--bd);border-radius:var(--r);overflow:hidden;transition:transform .2s,border-color .2s;}
+.rcard:hover{transform:translateY(-2px);border-color:var(--ac);}
+.rcard-top{padding:14px 14px 11px;}
+.rname{font-weight:700;font-size:.95rem;margin-bottom:3px;}
+.rdesc{font-size:.76rem;color:var(--mu);line-height:1.5;margin-bottom:9px;}
+.rrow{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;}
+.rleft{display:flex;align-items:center;gap:4px;}
+.sdisp{display:flex;gap:2px;cursor:pointer;}
+.si{font-size:.9rem;color:#3a3830;}.si.on{color:var(--ac);}
+.avgsc{font-size:.72rem;color:var(--mu);}
+.rright{display:flex;align-items:center;gap:5px;flex-wrap:wrap;}
+.rvbtn{font-size:.68rem;color:var(--ac);background:rgba(232,164,53,.1);border:1px solid rgba(232,164,53,.25);
+  border-radius:20px;padding:3px 8px;cursor:pointer;font-family:'Noto Sans KR',sans-serif;white-space:nowrap;}
+.rvbtn:hover{background:rgba(232,164,53,.2);}
+.kbtn{font-size:.68rem;color:#3c1e1e;background:#fee500;border:none;border-radius:20px;
+  padding:3px 8px;cursor:pointer;font-family:'Noto Sans KR',sans-serif;font-weight:700;
+  white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;gap:2px;}
+.kbtn:hover{opacity:.82;}
+.rvpanel{display:none;border-top:1px solid var(--bd);background:var(--sf2);}
+.rvpanel.open{display:block;}
+.rvlist{padding:10px 14px;max-height:180px;overflow-y:auto;}
+.rvi{padding:8px 0;border-bottom:1px solid var(--bd);font-size:.78rem;}
+.rvi:last-child{border-bottom:none;}
+.rvmeta{display:flex;align-items:center;gap:6px;margin-bottom:3px;flex-wrap:wrap;}
+.rvnick{font-weight:700;color:var(--ac);font-size:.76rem;}
+.rvstars{color:var(--ac);font-size:.7rem;}
+.rvdate{font-size:.66rem;color:var(--mu);margin-left:auto;}
+.rvtxt{color:var(--tx);line-height:1.5;}
+.delbtn{background:none;border:none;color:var(--mu);cursor:pointer;font-size:.66rem;padding:0 0 0 6px;}
+.delbtn:hover{color:#e74c3c;}
+.norv{text-align:center;color:var(--mu);font-size:.76rem;padding:14px 0;}
+.wrv{padding:10px 14px;border-top:1px solid var(--bd);display:flex;flex-direction:column;gap:7px;}
+.wtitle{font-size:.7rem;font-weight:700;color:var(--mu);letter-spacing:1px;text-transform:uppercase;}
+.wrow{display:flex;gap:6px;}
+.wi{flex:1;background:var(--bg);border:1px solid var(--bd);border-radius:8px;
+  padding:6px 9px;color:var(--tx);font-size:.78rem;font-family:'Noto Sans KR',sans-serif;
+  outline:none;transition:border-color .2s;min-width:0;}
+.wi:focus{border-color:var(--ac);}
+.wi::placeholder{color:var(--mu);}
+.wta{flex:1;background:var(--bg);border:1px solid var(--bd);border-radius:8px;
+  padding:7px 9px;color:var(--tx);font-size:.78rem;font-family:'Noto Sans KR',sans-serif;
+  outline:none;resize:none;min-height:46px;transition:border-color .2s;min-width:0;}
+.wta:focus{border-color:var(--ac);}
+.wta::placeholder{color:var(--mu);}
+.ssel{display:flex;gap:3px;align-items:center;}
+.ss{font-size:1rem;cursor:pointer;color:#3a3830;line-height:1;}
+.ss.on{color:var(--ac);}
+.subbtn{background:var(--ac);color:#0f0e0c;border:none;border-radius:8px;
+  padding:7px 13px;font-weight:700;font-size:.76rem;cursor:pointer;
+  font-family:'Noto Sans KR',sans-serif;flex-shrink:0;}
+.subbtn:hover{background:var(--ac2);}
+.secbtn{background:var(--sf2);color:var(--tx);border:1px solid var(--bd);border-radius:8px;
+  padding:7px 11px;font-weight:600;font-size:.76rem;cursor:pointer;
+  font-family:'Noto Sans KR',sans-serif;flex-shrink:0;}
+.secbtn:hover{background:var(--bd);}
+
+/* ─── RANDOM ─── */
+.randpage{padding:32px 16px;max-width:520px;margin:0 auto;text-align:center;}
+.randlabel{font-size:.65rem;letter-spacing:3px;text-transform:uppercase;color:var(--mu);margin-bottom:7px;}
+.randtitle{font-family:'Black Han Sans',sans-serif;font-size:clamp(1.5rem,6vw,2rem);margin-bottom:6px;}
+.randtitle em{color:var(--ac);font-style:normal;}
+.randsub{font-size:.8rem;color:var(--mu);margin-bottom:28px;}
+.rfilt{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:20px;}
+.rfbtn{padding:5px 13px;border-radius:30px;border:1.5px solid var(--bd);background:var(--sf);
+  color:var(--mu);font-size:.76rem;cursor:pointer;font-family:'Noto Sans KR',sans-serif;}
+.rfbtn.active{background:var(--sf2);border-color:var(--ac);color:var(--ac);font-weight:700;}
+.slot{position:relative;background:var(--sf);border:2px solid var(--bd);border-radius:18px;
+  padding:28px 20px;margin-bottom:24px;min-height:200px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;transition:border-color .4s;}
+.slot::before{content:'';position:absolute;inset:0;
+  background:radial-gradient(ellipse at 50% 0%,rgba(232,164,53,.07),transparent 65%);pointer-events:none;}
+.slotidle{color:var(--mu);font-size:.86rem;}
+.slotres{display:none;width:100%;}
+.slotres.show{display:block;animation:popIn .45s cubic-bezier(.22,1,.36,1);}
+@keyframes popIn{from{opacity:0;transform:translateY(16px) scale(.93);}to{opacity:1;transform:none;}}
+.sbadge{display:inline-block;padding:3px 12px;border-radius:20px;font-size:.7rem;font-weight:700;margin-bottom:12px;}
+.sname{font-family:'Black Han Sans',sans-serif;font-size:clamp(1.5rem,6vw,2rem);color:var(--ac);margin-bottom:7px;letter-spacing:-1px;}
+.sdesc{font-size:.8rem;color:var(--mu);line-height:1.6;margin-bottom:12px;}
+.sstars{font-size:1rem;color:var(--ac);margin-bottom:3px;}
+.savg{font-size:.72rem;color:var(--mu);}
+.sbtns{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap;}
+.sgoto{font-size:.76rem;color:var(--ac);background:rgba(232,164,53,.1);border:1px solid rgba(232,164,53,.25);border-radius:20px;padding:5px 13px;cursor:pointer;}
+.randbtn{width:100%;padding:15px;border-radius:14px;background:var(--ac);color:#0f0e0c;
+  font-family:'Black Han Sans',sans-serif;font-size:1.05rem;border:none;cursor:pointer;
+  transition:all .2s;display:flex;align-items:center;justify-content:center;gap:10px;}
+.randbtn:hover{background:var(--ac2);transform:translateY(-2px);}
+.randbtn:active{transform:translateY(0);}
+.dice{font-size:1.3rem;display:inline-block;transition:transform .35s;}
+.randbtn:hover .dice{transform:rotate(180deg);}
+
+/* ─── SUGGEST ─── */
+.sgpage{padding:24px 16px 60px;max-width:720px;margin:0 auto;}
+.sghdr{margin-bottom:24px;}
+.sghdr h2{font-family:'Black Han Sans',sans-serif;font-size:clamp(1.2rem,5vw,1.55rem);margin-bottom:6px;}
+.sghdr h2 em{color:var(--ac);font-style:normal;}
+.sghdr p{font-size:.78rem;color:var(--mu);line-height:1.6;}
+.addform{background:var(--sf);border:1px solid var(--bd);border-radius:var(--r);padding:18px;margin-bottom:28px;}
+.addformtitle{font-weight:700;font-size:.88rem;margin-bottom:14px;display:flex;align-items:center;gap:7px;}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:9px;}
+@media(max-width:480px){.fgrid{grid-template-columns:1fr;}}
+.ffull{grid-column:1/-1;}
+.flbl{font-size:.7rem;color:var(--mu);margin-bottom:3px;}
+.fgrp{display:flex;flex-direction:column;}
+.fi{background:var(--bg);border:1px solid var(--bd);border-radius:8px;
+  padding:7px 10px;color:var(--tx);font-size:.8rem;font-family:'Noto Sans KR',sans-serif;
+  outline:none;transition:border-color .2s;width:100%;}
+.fi:focus{border-color:var(--ac);}
+.fi::placeholder{color:var(--mu);}
+select.fi{appearance:none;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238a8470'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 10px center;padding-right:26px;}
+select.fi option{background:var(--sf);}
+.fstarrow{display:flex;gap:4px;align-items:center;margin-top:3px;}
+.fss{font-size:1.15rem;cursor:pointer;color:#3a3830;}
+.fss.on{color:var(--ac);}
+.addrow{display:flex;gap:7px;margin-top:12px;flex-wrap:wrap;}
+.sgttitle{font-family:'Black Han Sans',sans-serif;font-size:1.05rem;margin-bottom:14px;display:flex;align-items:center;gap:8px;}
+.sgcnt{font-size:.68rem;background:rgba(232,164,53,.15);color:var(--ac);padding:2px 8px;border-radius:12px;font-family:'Noto Sans KR',sans-serif;}
+.sggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px;}
+.scard{background:var(--sf);border:1px solid var(--bd);border-radius:var(--r);overflow:hidden;transition:transform .2s,border-color .2s;}
+.scard:hover{transform:translateY(-2px);border-color:var(--ac);}
+.sctop{padding:14px 14px 11px;}
+.scmeta{display:flex;align-items:center;gap:7px;margin-bottom:7px;flex-wrap:wrap;}
+.sccat{font-size:.66rem;font-weight:700;padding:2px 8px;border-radius:12px;}
+.scnick{font-size:.7rem;color:var(--mu);}
+.scdate{font-size:.66rem;color:var(--mu);margin-left:auto;}
+.scname{font-weight:700;font-size:.97rem;margin-bottom:3px;}
+.scaddr{font-size:.72rem;color:var(--mu);margin-bottom:5px;}
+.scdesc{font-size:.76rem;color:var(--tx);line-height:1.5;margin-bottom:8px;}
+.scbot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;}
+.scstars{color:var(--ac);font-size:.88rem;}
+.scacts{display:flex;gap:5px;flex-wrap:wrap;}
+.editbtn,.delsbtn{font-size:.68rem;color:var(--mu);background:var(--sf2);border:1px solid var(--bd);
+  border-radius:16px;padding:3px 8px;cursor:pointer;font-family:'Noto Sans KR',sans-serif;}
+.editbtn:hover{border-color:var(--ac);color:var(--ac);}
+.delsbtn:hover{border-color:#e74c3c;color:#e74c3c;}
+.nosg{text-align:center;padding:40px 16px;color:var(--mu);font-size:.84rem;}
+.nosg .noicon{font-size:2.2rem;margin-bottom:10px;}
+.sedit{display:none;background:var(--bg);border-top:1px solid var(--bd);padding:14px;}
+.sedit.open{display:block;}
+
+/* ─── MODALS ─── */
+#admmodal,#pwmodal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.78);
+  z-index:9999;align-items:center;justify-content:center;padding:16px;}
+#admmodal.open,#pwmodal.open{display:flex;}
+.mbox{background:var(--sf);border:1px solid var(--bd);border-radius:var(--r);
+  padding:22px;width:100%;max-width:290px;display:flex;flex-direction:column;gap:10px;}
+.mbox h3{font-size:.92rem;font-weight:700;}
+.mbox p{font-size:.78rem;color:var(--mu);}
+
+/* ─── 관리자 편집 패널 ─── */
+.admedit{display:none;border-top:2px solid var(--ac);background:#120f0c;padding:14px 14px 16px;}
+.admedit.open{display:block;}
+.admedit-title{font-size:.72rem;font-weight:700;color:var(--ac);letter-spacing:1px;
+  text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:6px;}
+.admedit-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;}
+@media(max-width:480px){.admedit-grid{grid-template-columns:1fr;}}
+.admedit-full{grid-column:1/-1;}
+.adm-edit-btn{font-size:.68rem;color:var(--ac);background:rgba(232,164,53,.1);
+  border:1px solid rgba(232,164,53,.3);border-radius:16px;padding:3px 9px;
+  cursor:pointer;font-family:'Noto Sans KR',sans-serif;transition:all .2s;white-space:nowrap;}
+.adm-edit-btn:hover{background:rgba(232,164,53,.22);}
+
+/* ─── MISC ─── */
+.admbar{background:rgba(232,164,53,.05);border-top:1px solid rgba(232,164,53,.12);
+  text-align:center;padding:8px;font-size:.71rem;color:var(--ac);}
+.admbar span{text-decoration:underline;cursor:pointer;}
+footer{text-align:center;padding:16px;color:var(--mu);font-size:.7rem;border-top:1px solid var(--bd);}
+footer strong{color:var(--ac);}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(16px);
+  background:var(--sf);border:1px solid var(--ac);border-radius:30px;
+  padding:9px 20px;font-size:.8rem;color:var(--tx);z-index:9999;
+  opacity:0;transition:all .3s;pointer-events:none;white-space:nowrap;}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">✝</div>
+  <h1>Acts<em>&</em>Bridge <span style="color:var(--tx);font-size:.85rem;font-weight:400;">맛집 지도</span></h1>
+  <div class="hsub">동안교회 · 회기역</div>
+</header>
+
+<nav class="nav">
+  <button class="ntab active" data-page="map">🗺 지도</button>
+  <button class="ntab" data-page="list">🍽 맛집 목록</button>
+  <button class="ntab" data-page="random">🎲 랜덤 추천</button>
+  <button class="ntab" data-page="suggest">✨ 나만의 맛집</button>
+</nav>
+
+<!-- MAP -->
+<div class="page active" id="page-map">
+  <div id="map"></div>
+</div>
+
+<!-- LIST -->
+<div class="page" id="page-list">
+  <div class="cat-section">
+    <div class="sec-label">카테고리</div>
+    <div class="cat-tabs">
+      <button class="ctab active" data-cat="전체">전체</button>
+      <button class="ctab" data-cat="한식"><span class="cdot" style="background:var(--ko)"></span>한식</button>
+      <button class="ctab" data-cat="양식"><span class="cdot" style="background:var(--we)"></span>양식</button>
+      <button class="ctab" data-cat="일식"><span class="cdot" style="background:var(--ja)"></span>일식</button>
+      <button class="ctab" data-cat="분식"><span class="cdot" style="background:var(--bu)"></span>분식</button>
+      <button class="ctab" data-cat="카페"><span class="cdot" style="background:var(--ca)"></span>카페</button>
+      <button class="ctab" data-cat="중식"><span class="cdot" style="background:var(--ch)"></span>중식</button>
+      <button class="ctab" data-cat="기타"><span class="cdot" style="background:#95a5a6"></span>기타</button>
+    </div>
+  </div>
+  <div class="list-wrap" id="listwrap"></div>
+</div>
+
+<!-- RANDOM -->
+<div class="page" id="page-random">
+  <div class="randpage">
+    <div class="randlabel">오늘 뭐 먹지?</div>
+    <h2 class="randtitle">랜덤 <em>맛집</em> 추천</h2>
+    <p class="randsub">고민될 땐 주사위에게 맡겨요 🎲</p>
+    <div class="rfilt" id="rfilt">
+      <button class="rfbtn active" data-rcat="전체">전체</button>
+      <button class="rfbtn" data-rcat="한식">한식</button>
+      <button class="rfbtn" data-rcat="양식">양식</button>
+      <button class="rfbtn" data-rcat="일식">일식</button>
+      <button class="rfbtn" data-rcat="분식">분식</button>
+      <button class="rfbtn" data-rcat="카페">카페</button>
+      <button class="rfbtn" data-rcat="중식">중식</button>
+    </div>
+    <div class="slot" id="slot">
+      <div class="slotidle" id="slotidle">⬇ 버튼을 눌러 오늘의 맛집을 뽑아보세요!</div>
+      <div class="slotres" id="slotres">
+        <div class="sbadge" id="sbadge"></div>
+        <div class="sname"  id="sname"></div>
+        <div class="sdesc"  id="sdesc"></div>
+        <div class="sstars" id="sstars"></div>
+        <div class="savg"   id="savg"></div>
+        <div class="sbtns">
+          <div class="sgoto" id="sgoto">📋 리뷰 보러 가기</div>
+          <a class="kbtn" id="skakao" target="_blank" rel="noopener">🗺 카카오맵</a>
+        </div>
+      </div>
+    </div>
+    <button class="randbtn" onclick="spin()"><span class="dice">🎲</span> 다시 추천하기</button>
+  </div>
+</div>
+
+<!-- SUGGEST -->
+<div class="page" id="page-suggest">
+  <div class="sgpage">
+    <div class="sghdr">
+      <h2>✨ 나만의 <em>맛집</em> 추천하기</h2>
+      <p>회기동 숨은 맛집을 교회 식구들과 나눠요!<br>닉네임·비밀번호로 등록, 비밀번호로 수정·삭제할 수 있어요.</p>
+    </div>
+    <div class="addform">
+      <div class="addformtitle">🍴 맛집 등록하기</div>
+      <div class="fgrid">
+        <div class="fgrp"><div class="flbl">닉네임 *</div><input class="fi" id="fnick" placeholder="예: 회기동 미식가"></div>
+        <div class="fgrp"><div class="flbl">비밀번호 * (수정·삭제용)</div><input class="fi" type="password" id="fpw" placeholder="기억하기 쉬운 비밀번호"></div>
+        <div class="fgrp"><div class="flbl">가게 이름 *</div><input class="fi" id="fname" placeholder="예: 회기 냉삼집"></div>
+        <div class="fgrp"><div class="flbl">카테고리 *</div>
+          <select class="fi" id="fcat">
+            <option value="">선택해주세요</option>
+            <option>한식</option><option>양식</option><option>일식</option>
+            <option>분식</option><option>카페</option><option>중식</option><option>기타</option>
+          </select>
+        </div>
+        <div class="fgrp ffull"><div class="flbl">주소 (선택)</div><input class="fi" id="faddr" placeholder="예: 서울 동대문구 회기로 ..."></div>
+        <div class="fgrp ffull"><div class="flbl">한 줄 소개 *</div><input class="fi" id="fdesc" placeholder="이 가게의 매력을 한 줄로!"></div>
+        <div class="fgrp ffull"><div class="flbl">추천 한마디 (선택)</div>
+          <textarea class="fi" id="freview" placeholder="추천 메뉴, 방문 팁 등 자유롭게 😊" rows="2" style="resize:none;"></textarea>
+        </div>
+        <div class="fgrp"><div class="flbl">별점</div>
+          <div class="fstarrow" id="fstars" data-sel="5">
+            <span class="fss on" data-val="1">★</span><span class="fss on" data-val="2">★</span>
+            <span class="fss on" data-val="3">★</span><span class="fss on" data-val="4">★</span>
+            <span class="fss on" data-val="5">★</span>
+            <span style="font-size:.7rem;color:var(--mu);margin-left:4px;" id="fstarslbl">5점</span>
+          </div>
+        </div>
+      </div>
+      <div class="addrow">
+        <button class="subbtn" onclick="submitSuggest()">🍽 등록하기</button>
+        <button class="secbtn" onclick="clearForm()">초기화</button>
+      </div>
+    </div>
+    <div class="sgttitle">등록된 맛집 <span class="sgcnt" id="sgcnt">0곳</span></div>
+    <div id="sglist"></div>
+  </div>
+</div>
+
+<!-- MODALS -->
+<div id="admmodal"><div class="mbox">
+  <h3>🔑 관리자 로그인</h3><p>관리자 비밀번호를 입력하세요</p>
+  <input type="password" id="admpw" class="wi" placeholder="비밀번호" style="width:100%">
+  <div style="display:flex;gap:7px;">
+    <button class="subbtn" onclick="doAdmLogin()">로그인</button>
+    <button class="secbtn" onclick="closeAdm()">취소</button>
+  </div>
+</div></div>
+
+<div id="pwmodal"><div class="mbox">
+  <h3 id="pwttl">🔒 비밀번호 확인</h3>
+  <p>등록 시 입력한 비밀번호를 입력하세요</p>
+  <input type="password" id="pwinput" class="wi" placeholder="비밀번호" style="width:100%">
+  <div style="display:flex;gap:7px;">
+    <button class="subbtn" id="pwconfirm">확인</button>
+    <button class="secbtn" onclick="closePwModal()">취소</button>
+  </div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+<div class="admbar">🔑 <span onclick="openAdm()">관리자 로그인</span> <span id="admst"></span></div>
+<footer><strong>Acts&Bridge 맛집 지도</strong> · 동안교회 · 서울 동대문구 회기역<br>
+<span style="font-size:.66rem;margin-top:3px;display:block;">리뷰는 교회 구성원들이 직접 작성합니다 🙏</span></footer>
+
+<!-- ★ Leaflet JS는 body 맨 끝에! ★ -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+/* ══════════════════════════════
+   DATA
+══════════════════════════════ */
+const ADMIN_PW = 'dongan2024';
+const CC = { 한식:'#d94f3d',양식:'#4a90d9',일식:'#9b59b6',분식:'#27ae60',카페:'#e67e22',중식:'#e74c3c',기타:'#95a5a6' };
+const CHURCH = [37.5929218, 127.0568003];
+
+const DATA = [
+  {id:1, name:'거복이식당',    cat:'한식', desc:'두툼한 삼겹살과 직화구이로 유명한 회기동 대표 고깃집',           lat:37.5927625,lng:127.05216  },
+  {id:2, name:'멍군집',        cat:'한식', desc:'스태프가 직접 구워주는 친절한 서비스의 인기 BBQ 맛집',           lat:37.5912389,lng:127.0526255},
+  {id:3, name:'일구구삼 고기', cat:'한식', desc:'깔끔하고 청결한 환경에서 즐기는 고품질 고기',                   lat:37.592316, lng:127.0529927},
+  {id:4, name:'고기하다',      cat:'한식', desc:'합리적인 가격에 푸짐한 양을 자랑하는 셀프 고기구이 전문점',       lat:37.5912694,lng:127.0556348},
+  {id:5, name:'모코모코',      cat:'일식', desc:'마제소바와 돈카츠가 맛있는 경희대 앞 가성비 일식당',             lat:37.5915842,lng:127.0528759},
+  {id:6, name:'오관스시',      cat:'일식', desc:'저렴한 가격으로 즐기는 정통 오마카세 스타일의 초밥집',           lat:37.5915679,lng:127.0500554},
+  {id:7, name:'텐동토리텐',    cat:'일식', desc:'바삭하고 퀄리티 높은 튀김 덮밥을 즐길 수 있는 텐동 전문점',     lat:37.5909292,lng:127.0549198},
+  {id:8, name:'난바우동',      cat:'일식', desc:'다양한 정통 일본 우동과 교자를 합리적인 가격에 즐기는 곳',       lat:37.592377, lng:127.052227 },
+  {id:9, name:'회기 분식나라', cat:'분식', desc:'떡볶이와 순대로 유명한 회기역 인근 오래된 분식 명소',            lat:37.5920,   lng:127.0530  },
+  {id:10,name:'경희 파스타',   cat:'양식', desc:'알리오올리오부터 크림까지 다양한 파스타의 이탈리안 레스토랑',     lat:37.5918,   lng:127.0510  },
+  {id:11,name:'회기 브런치카페',cat:'카페',desc:'샌드위치와 수제 커피가 맛있는 포근한 분위기의 브런치 카페',      lat:37.5925,   lng:127.0495  },
+  {id:12,name:'차이나하우스',  cat:'중식', desc:'짬뽕과 짜장면이 일품인 정통 중화요리 전문점',                   lat:37.5932,   lng:127.0545  },
+];
+
+/* ══════════════════════════════
+   STORAGE
+══════════════════════════════ */
+let db = {reviews:{}, suggests:[]};
+(function(){
+  try{ const s=localStorage.getItem('ab_v6'); if(s) db=JSON.parse(s); }catch{}
+  db.reviews   = db.reviews   || {};
+  db.suggests  = db.suggests  || [];
+  db.overrides = db.overrides || {};
+  db.deleted   = db.deleted   || [];
+})();
+function save(){ try{localStorage.setItem('ab_v6',JSON.stringify(db));}catch{} }
+function rv(id){ return db.reviews[id]||[]; }
+function avg(id,base){
+  const r=rv(id); if(!r.length) return +(base||4.5);
+  return +((+(base||4.5)*3+r.reduce((a,x)=>a+x.stars,0))/(3+r.length)).toFixed(1);
+}
+
+/* ══════════════════════════════
+   UTILS
+══════════════════════════════ */
+function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2400); }
+function klink(n){ return `https://map.kakao.com/link/search/${encodeURIComponent(n)}`; }
+
+/* ══════════════════════════════
+   LEAFLET MAP  ← 핵심
+══════════════════════════════ */
+let _map = null;
+let _markersLayer = null;
+
+function initMap(){
+  // 이미 초기화됐으면 스킵
+  if(_map) return;
+
+  // Leaflet 로드 확인
+  if(typeof L === 'undefined'){
+    document.getElementById('map').innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#8a8470;font-size:.85rem;">지도를 불러오는 중...</div>';
+    setTimeout(initMap, 500);
+    return;
+  }
+
+  _map = L.map('map', {
+    center: CHURCH,
+    zoom: 16,
+    zoomControl: true,
+  });
+
+  // Carto 타일 (로컬 파일에서도 작동, Referer 불필요)
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    attribution: '© <a href="https://openstreetmap.org/copyright" style="color:#e8a435">OpenStreetMap</a> © <a href="https://carto.com/" style="color:#e8a435">CARTO</a>',
+    subdomains: 'abcd',
+    maxZoom: 19,
+  }).addTo(_map);
+
+  // ── 교회 마커 ──
+  const churchIcon = L.divIcon({
+    html: '<div class="pin-church">✝</div>',
+    iconSize:[36,36], iconAnchor:[18,36], popupAnchor:[0,-38], className:'',
+  });
+  L.marker(CHURCH, {icon:churchIcon}).addTo(_map)
+   .bindPopup(`<div class="pop-inner">
+      <div class="pop-name">✝ 동안교회</div>
+      <div class="pop-sub">Acts&Bridge 홈베이스</div>
+      <div class="pop-desc">서울 동대문구 회기로25길 67<br>☎ 02-962-0727</div>
+    </div>`);
+
+  // ── 맛집 마커 ──
+  _markersLayer = L.layerGroup().addTo(_map);
+  refreshMarkers();
+}
+
+// 마커만 새로 그리는 함수 (삭제/추가/편집 시 호출)
+function refreshMarkers(){
+  if(!_map || !_markersLayer) return;
+  _markersLayer.clearLayers();
+
+  // 기존 DATA 중 삭제 안 된 것
+  const activeData = DATA.filter(r => !(db.deleted && db.deleted.includes(r.id)));
+  activeData.forEach(r => {
+    const rd  = getRestData(r.id); // 편집된 이름/카테고리 반영
+    const col = CC[rd.cat]||'#e8a435';
+    const icon = L.divIcon({
+      html: `<div class="pin-rest" style="background:${col}">${rd.name[0]}</div>`,
+      iconSize:[30,30], iconAnchor:[15,30], popupAnchor:[0,-32], className:'',
+    });
+    const a = avg(r.id, 4.5);
+    L.marker([r.lat, r.lng], {icon}).addTo(_markersLayer).bindPopup(`
+      <div class="pop-inner">
+        <div class="pop-name">${esc(rd.name)}</div>
+        <div class="pop-sub">${rd.cat} · ★${a}</div>
+        <div class="pop-desc">${esc(rd.desc)}</div>
+        <div class="pop-btns">
+          <button class="pop-rv" onclick="goCard(${r.id})">📋 리뷰 보기</button>
+          <a class="pop-km" href="${klink(rd.name)}" target="_blank">🗺 카카오맵</a>
+        </div>
+      </div>`, {maxWidth:230});
+  });
+
+  // 나만의 맛집 추천 (좌표 있는 경우만)
+  db.suggests.forEach((s, i) => {
+    if(!s.lat || !s.lng) return;
+    const col = CC[s.cat]||'#95a5a6';
+    const icon = L.divIcon({
+      html: `<div class="pin-rest" style="background:${col};border:2px dashed rgba(255,255,255,.7)">${s.name[0]}</div>`,
+      iconSize:[30,30], iconAnchor:[15,30], popupAnchor:[0,-32], className:'',
+    });
+    const a = s.stars || 4.5;
+    L.marker([s.lat, s.lng], {icon}).addTo(_markersLayer).bindPopup(`
+      <div class="pop-inner">
+        <div class="pop-name">✨ ${esc(s.name)}</div>
+        <div class="pop-sub">${s.cat} · ★${a} · by ${esc(s.nick)}</div>
+        <div class="pop-desc">${esc(s.desc)}</div>
+        <div class="pop-btns">
+          <a class="pop-km" href="${klink(s.name)}" target="_blank">🗺 카카오맵</a>
+        </div>
+      </div>`, {maxWidth:230});
+  });
+}
+
+function goCard(id){
+  switchPage('list');
+  document.querySelectorAll('.ctab').forEach(t=>t.classList.toggle('active',t.dataset.cat==='전체'));
+  renderList('전체');
+  setTimeout(()=>{ const c=document.getElementById('card'+id); if(c)c.scrollIntoView({behavior:'smooth',block:'center'}); },200);
+}
+
+/* ══════════════════════════════
+   PAGE SWITCH
+══════════════════════════════ */
+function switchPage(n){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.ntab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('page-'+n).classList.add('active');
+  document.querySelector(`.ntab[data-page="${n}"]`).classList.add('active');
+  if(n==='suggest') renderSuggests();
+  if(n==='map'){ setTimeout(()=>{ if(_map) _map.invalidateSize(); },120); }
+}
+document.querySelectorAll('.ntab').forEach(t=>{
+  t.addEventListener('click',()=>switchPage(t.dataset.page));
+});
+
+/* ══════════════════════════════
+   LIST
+══════════════════════════════ */
+function renderList(cat){
+  const wrap=document.getElementById('listwrap');
+  const openIds=new Set(); document.querySelectorAll('.rvpanel.open').forEach(p=>openIds.add(p.id));
+  const activeData=DATA.filter(r=>!(db.deleted&&db.deleted.includes(r.id)));
+  const cats=cat==='전체'?[...new Set(activeData.map(r=>r.cat))]:[cat];
+  wrap.innerHTML='';
+  cats.forEach(c=>{
+    const grp=activeData.filter(r=>r.cat===c);
+    const d=document.createElement('div');
+    d.innerHTML=`<div class="cat-hd"><span>${c}</span>
+      <span class="cbadge" style="background:${CC[c]}22;color:${CC[c]}">${grp.length}곳</span></div>
+      <div class="rest-grid">${grp.map(r=>cardHTML(r)).join('')}</div>`;
+    wrap.appendChild(d);
+  });
+  bindCards();
+  openIds.forEach(id=>{ const p=document.getElementById(id); if(p) p.classList.add('open'); });
+}
+
+function getRestData(id){
+  // localStorage에 저장된 편집 내용이 있으면 그걸 우선 사용
+  const over = db.overrides && db.overrides[id];
+  const base = DATA.find(r=>r.id===id);
+  return over ? {...base, ...over} : base;
+}
+
+function cardHTML(r){
+  const rd = getRestData(r.id); // 편집된 데이터 반영
+  const a=avg(r.id,4.5), rvs=rv(r.id), f=Math.round(a);
+  const col = CC[rd.cat]||'#e8a435';
+  return `<div class="rcard" id="card${r.id}">
+    <div class="rcard-top">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:3px;">
+        <div class="rname">${esc(rd.name)}</div>
+        ${isAdmin?`<button class="adm-edit-btn" data-id="${r.id}" onclick="toggleAdmEdit(${r.id})">🔧 편집</button>`:''}
+      </div>
+      <div style="margin-bottom:6px;"><span style="font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:12px;background:${col}22;color:${col}">${rd.cat}</span></div>
+      <div class="rdesc">${esc(rd.desc)}</div>
+      <div class="rrow">
+        <div class="rleft">
+          <div class="sdisp" data-id="${r.id}">
+            ${[1,2,3,4,5].map(i=>`<span class="si${i<=f?' on':''}">★</span>`).join('')}
+          </div>
+          <span class="avgsc">${a} (${rvs.length})</span>
+        </div>
+        <div class="rright">
+          <button class="rvbtn" data-id="${r.id}">💬 리뷰 ${rvs.length?rvs.length+'개':'작성'}</button>
+          <a class="kbtn" href="${klink(rd.name)}" target="_blank" rel="noopener">🗺 카카오맵</a>
+        </div>
+      </div>
+    </div>
+
+    ${isAdmin?`
+    <div class="admedit" id="admedit${r.id}">
+      <div class="admedit-title">🔧 관리자 편집</div>
+      <div class="admedit-grid">
+        <div class="fgrp"><div class="flbl">가게 이름</div>
+          <input class="fi" id="adname${r.id}" value="${esc(rd.name)}">
+        </div>
+        <div class="fgrp"><div class="flbl">카테고리</div>
+          <select class="fi" id="adcat${r.id}">
+            ${['한식','양식','일식','분식','카페','중식','기타'].map(c=>`<option value="${c}"${c===rd.cat?' selected':''}>${c}</option>`).join('')}
+          </select>
+        </div>
+        <div class="fgrp admedit-full"><div class="flbl">한 줄 소개</div>
+          <input class="fi" id="addesc${r.id}" value="${esc(rd.desc)}">
+        </div>
+      </div>
+      <div style="display:flex;gap:7px;flex-wrap:wrap;">
+        <button class="subbtn" onclick="saveAdmEdit(${r.id})">💾 저장</button>
+        <button class="secbtn" onclick="resetAdmEdit(${r.id})">↺ 원래대로</button>
+        <button class="secbtn" onclick="toggleAdmEdit(${r.id})">취소</button>
+        <button style="background:rgba(231,76,60,.15);color:#e74c3c;border:1px solid rgba(231,76,60,.35);border-radius:8px;padding:7px 13px;font-weight:700;font-size:.76rem;cursor:pointer;font-family:'Noto Sans KR',sans-serif;margin-left:auto;" onclick="deleteRestaurant(${r.id})">🗑 목록에서 삭제</button>
+      </div>
+    </div>`:''}
+
+    <div class="rvpanel" id="rp${r.id}">
+      <div class="rvlist" id="rl${r.id}">${rvHtml(r.id)}</div>
+      <div class="wrv">
+        <div class="wtitle">✏ 리뷰 남기기</div>
+        <div class="wrow">
+          <input class="wi" placeholder="닉네임" id="rnick${r.id}">
+          <input class="wi" type="password" placeholder="비밀번호" id="rpw${r.id}">
+        </div>
+        <div class="ssel" id="rss${r.id}" data-sel="5">
+          ${[1,2,3,4,5].map(i=>`<span class="ss on" data-val="${i}" data-rid="${r.id}">★</span>`).join('')}
+          <span style="font-size:.68rem;color:var(--mu);margin-left:4px;" id="rsl${r.id}">5점</span>
+        </div>
+        <div class="wrow">
+          <textarea class="wta" placeholder="맛, 분위기, 추천 메뉴 등 자유롭게 😊" id="rtxt${r.id}" rows="2"></textarea>
+          <button class="subbtn" onclick="submitRv(${r.id})">등록</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function toggleAdmEdit(id){
+  const panel = document.getElementById('admedit'+id);
+  if(panel) panel.classList.toggle('open');
+}
+
+function saveAdmEdit(id){
+  const name = document.getElementById('adname'+id).value.trim();
+  const cat  = document.getElementById('adcat'+id).value;
+  const desc = document.getElementById('addesc'+id).value.trim();
+  if(!name) return alert('가게 이름을 입력해주세요');
+  if(!desc) return alert('소개를 입력해주세요');
+  if(!db.overrides) db.overrides = {};
+  db.overrides[id] = {name, cat, desc};
+  save();
+  const cat2 = document.querySelector('.ctab.active')?.dataset.cat||'전체';
+  renderList(cat2);
+  refreshMarkers();
+  toast(`"${name}" 정보가 수정됐어요! ✅`);
+}
+
+function resetAdmEdit(id){
+  if(!confirm('원래 기본값으로 되돌릴까요?')) return;
+  if(db.overrides) delete db.overrides[id];
+  save();
+  const cat = document.querySelector('.ctab.active')?.dataset.cat||'전체';
+  renderList(cat);
+  refreshMarkers();
+  toast('원래 정보로 복원됐어요');
+}
+
+function deleteRestaurant(id){
+  const r = getRestData(id);
+  if(!confirm(`"${r.name}"을(를) 목록에서 삭제할까요?\n삭제하면 이 가게의 리뷰도 모두 사라져요.`)) return;
+  if(!db.deleted) db.deleted = [];
+  if(!db.deleted.includes(id)) db.deleted.push(id);
+  if(db.reviews[id]) delete db.reviews[id];
+  if(db.overrides && db.overrides[id]) delete db.overrides[id];
+  save();
+  const cat = document.querySelector('.ctab.active')?.dataset.cat||'전체';
+  renderList(cat);
+  refreshMarkers();
+  toast(`"${r.name}" 삭제됐어요 🗑`);
+}
+
+function rvHtml(id){
+  const r=rv(id);
+  if(!r.length) return `<div class="norv">아직 리뷰가 없어요. 첫 리뷰를 남겨보세요! 🍽</div>`;
+  return r.map((v,i)=>`<div class="rvi">
+    <div class="rvmeta">
+      <span class="rvnick">${esc(v.nick)}</span>
+      <span class="rvstars">${'★'.repeat(v.stars)}${'☆'.repeat(5-v.stars)}</span>
+      <span class="rvdate">${v.date}</span>
+      ${isAdmin?`<button class="delbtn" onclick="delRv(${id},${i})">🗑</button>`:''}
+    </div>
+    <div class="rvtxt">${esc(v.text)}</div>
+  </div>`).join('');
+}
+
+function bindCards(){
+  document.querySelectorAll('.sdisp,.rvbtn').forEach(el=>{
+    el.addEventListener('click',()=>document.getElementById('rp'+el.dataset.id).classList.toggle('open'));
+  });
+  document.querySelectorAll('.ss').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const rid=el.dataset.rid,val=+el.dataset.val;
+      const c=document.getElementById('rss'+rid);
+      c.dataset.sel=val;
+      c.querySelectorAll('.ss').forEach((s,i)=>s.classList.toggle('on',i<val));
+      document.getElementById('rsl'+rid).textContent=val+'점';
+    });
+  });
+}
+
+function submitRv(id){
+  const nick=document.getElementById('rnick'+id).value.trim();
+  const pw  =document.getElementById('rpw'+id).value.trim();
+  const txt =document.getElementById('rtxt'+id).value.trim();
+  const stars=+(document.getElementById('rss'+id).dataset.sel)||5;
+  if(!nick) return alert('닉네임을 입력해주세요');
+  if(!pw)   return alert('비밀번호를 입력해주세요');
+  if(txt.length<2) return alert('리뷰 내용을 입력해주세요');
+  if(!db.reviews[id]) db.reviews[id]=[];
+  const now=new Date();
+  db.reviews[id].push({nick,pw,text:txt,stars,date:`${now.getMonth()+1}/${now.getDate()}`});
+  save();
+  ['rnick','rpw','rtxt'].forEach(k=>{document.getElementById(k+id).value='';});
+  const cat=document.querySelector('.ctab.active')?.dataset.cat||'전체';
+  renderList(cat);
+  document.getElementById('rp'+id).classList.add('open');
+  toast('리뷰가 등록됐어요! 🎉');
+}
+
+function delRv(id,idx){
+  if(!isAdmin) return alert('관리자만 삭제 가능합니다');
+  if(!confirm('삭제할까요?')) return;
+  db.reviews[id].splice(idx,1); save();
+  const cat=document.querySelector('.ctab.active')?.dataset.cat||'전체';
+  renderList(cat);
+  document.getElementById('rp'+id).classList.add('open');
+}
+
+document.querySelectorAll('.ctab').forEach(t=>{
+  t.addEventListener('click',()=>{
+    document.querySelectorAll('.ctab').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active'); renderList(t.dataset.cat);
+  });
+});
+
+/* ══════════════════════════════
+   RANDOM
+══════════════════════════════ */
+let randCat='전체',lastId=null;
+document.querySelectorAll('.rfbtn').forEach(b=>{
+  b.addEventListener('click',()=>{
+    document.querySelectorAll('.rfbtn').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active'); randCat=b.dataset.rcat;
+  });
+});
+function pool(){
+  const sg=db.suggests.map((s,i)=>({id:'s'+i,name:s.name,cat:s.cat,desc:s.desc,base:s.stars,sg:true}));
+  return [...DATA.map(r=>({...r,base:4.5})),...sg];
+}
+function spin(){
+  const p=randCat==='전체'?pool():pool().filter(r=>r.cat===randCat);
+  if(!p.length) return alert('해당 카테고리에 맛집이 없어요!');
+  let pick;
+  if(p.length===1){pick=p[0];}
+  else{do{pick=p[Math.floor(Math.random()*p.length)];}while(pick.id===lastId);}
+  lastId=pick.id;
+  const a=avg(pick.id,pick.base), col=CC[pick.cat]||'#e8a435';
+  document.getElementById('slotidle').style.display='none';
+  const res=document.getElementById('slotres');
+  res.className='slotres'; void res.offsetWidth; res.className='slotres show';
+  const badge=document.getElementById('sbadge');
+  badge.textContent=pick.cat;
+  badge.style.cssText=`background:${col}22;color:${col};display:inline-block;padding:3px 12px;border-radius:20px;font-size:.7rem;font-weight:700;margin-bottom:12px;`;
+  document.getElementById('sname').textContent=pick.name;
+  document.getElementById('sdesc').textContent=pick.desc;
+  document.getElementById('sstars').textContent='★'.repeat(Math.round(a))+'☆'.repeat(5-Math.round(a));
+  document.getElementById('savg').textContent=`평균 ${a}점 · 리뷰 ${rv(pick.id).length}개`;
+  document.getElementById('skakao').href=klink(pick.name);
+  document.getElementById('sgoto').onclick=()=>{
+    if(!pick.sg){ goCard(pick.id); } else { switchPage('suggest'); }
+  };
+  const slot=document.getElementById('slot');
+  slot.style.borderColor=col;
+  setTimeout(()=>slot.style.borderColor='var(--bd)',1400);
+}
+
+/* ══════════════════════════════
+   SUGGEST
+══════════════════════════════ */
+document.querySelectorAll('.fss').forEach(el=>{
+  el.addEventListener('click',()=>{
+    const val=+el.dataset.val, c=document.getElementById('fstars');
+    c.dataset.sel=val;
+    c.querySelectorAll('.fss').forEach((s,i)=>s.classList.toggle('on',i<val));
+    document.getElementById('fstarslbl').textContent=val+'점';
+  });
+});
+function clearForm(){
+  ['fnick','fpw','fname','faddr','fdesc','freview'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  document.getElementById('fcat').value='';
+  const c=document.getElementById('fstars'); c.dataset.sel=5;
+  c.querySelectorAll('.fss').forEach(s=>s.classList.add('on'));
+  document.getElementById('fstarslbl').textContent='5점';
+}
+function submitSuggest(){
+  const nick=document.getElementById('fnick').value.trim();
+  const pw  =document.getElementById('fpw').value.trim();
+  const name=document.getElementById('fname').value.trim();
+  const cat =document.getElementById('fcat').value;
+  const addr=document.getElementById('faddr').value.trim();
+  const desc=document.getElementById('fdesc').value.trim();
+  const rev =document.getElementById('freview').value.trim();
+  const stars=+(document.getElementById('fstars').dataset.sel)||5;
+  if(!nick) return alert('닉네임을 입력해주세요');
+  if(!pw)   return alert('비밀번호를 입력해주세요');
+  if(!name) return alert('가게 이름을 입력해주세요');
+  if(!cat)  return alert('카테고리를 선택해주세요');
+  if(!desc) return alert('한 줄 소개를 입력해주세요');
+  const now=new Date();
+  db.suggests.push({nick,pw,name,cat,addr,desc,review:rev,stars,date:`${now.getFullYear()}.${now.getMonth()+1}.${now.getDate()}`});
+  save(); clearForm(); renderSuggests(); refreshMarkers();
+  toast('맛집이 등록됐어요! 감사해요 😍');
+}
+function renderSuggests(){
+  const list=document.getElementById('sglist');
+  document.getElementById('sgcnt').textContent=db.suggests.length+'곳';
+  if(!db.suggests.length){
+    list.innerHTML=`<div class="nosg"><div class="noicon">🍽</div>아직 추천된 맛집이 없어요!<br>첫 번째로 숨은 맛집을 알려주세요.</div>`;
+    return;
+  }
+  list.innerHTML=`<div class="sggrid">${db.suggests.map((s,i)=>scardHTML(s,i)).join('')}</div>`;
+  bindScards();
+}
+function scardHTML(s,i){
+  const col=CC[s.cat]||'#95a5a6';
+  return `<div class="scard" id="scard${i}">
+    <div class="sctop">
+      <div class="scmeta">
+        <span class="sccat" style="background:${col}22;color:${col}">${esc(s.cat)}</span>
+        <span class="scnick">by ${esc(s.nick)}</span>
+        <span class="scdate">${esc(s.date)}</span>
+      </div>
+      <div class="scname">${esc(s.name)}</div>
+      ${s.addr?`<div class="scaddr">📍 ${esc(s.addr)}</div>`:''}
+      <div class="scdesc">${esc(s.desc)}</div>
+      ${s.review?`<div style="font-size:.76rem;color:var(--tx);background:rgba(232,164,53,.06);border-left:2px solid var(--ac);padding:5px 9px;border-radius:0 6px 6px 0;margin-bottom:8px;">"${esc(s.review)}"</div>`:''}
+      <div class="scbot">
+        <div class="scstars">${'★'.repeat(s.stars)}${'☆'.repeat(5-s.stars)}</div>
+        <div class="scacts">
+          <a class="kbtn" href="${klink(s.name)}" target="_blank" rel="noopener" style="font-size:.68rem;padding:3px 7px;">🗺 카카오맵</a>
+          <button class="editbtn" data-idx="${i}">✏ 수정</button>
+          <button class="delsbtn" data-idx="${i}">${isAdmin?'🗑 삭제':'🔒 삭제'}</button>
+        </div>
+      </div>
+    </div>
+    <div class="sedit" id="sedit${i}">
+      <div style="font-size:.7rem;font-weight:700;color:var(--mu);margin-bottom:10px;">✏ 수정하기</div>
+      <div class="fgrid" style="gap:8px;margin-bottom:8px;">
+        <div class="fgrp"><div class="flbl">가게 이름</div><input class="fi" id="ename${i}" value="${esc(s.name)}"></div>
+        <div class="fgrp"><div class="flbl">카테고리</div>
+          <select class="fi" id="ecat${i}">
+            ${['한식','양식','일식','분식','카페','중식','기타'].map(c=>`<option value="${c}"${c===s.cat?' selected':''}>${c}</option>`).join('')}
+          </select>
+        </div>
+        <div class="fgrp ffull"><div class="flbl">주소</div><input class="fi" id="eaddr${i}" value="${esc(s.addr||'')}"></div>
+        <div class="fgrp ffull"><div class="flbl">한 줄 소개</div><input class="fi" id="edesc${i}" value="${esc(s.desc)}"></div>
+        <div class="fgrp ffull"><div class="flbl">추천 한마디</div><textarea class="fi" id="erev${i}" rows="2" style="resize:none;">${esc(s.review||'')}</textarea></div>
+        <div class="fgrp"><div class="flbl">별점</div>
+          <div class="fstarrow" id="estars${i}" data-sel="${s.stars}">
+            ${[1,2,3,4,5].map(v=>`<span class="efss" data-val="${v}" data-ei="${i}" style="font-size:1.1rem;cursor:pointer;color:${v<=s.stars?'var(--ac)':'#3a3830'}">★</span>`).join('')}
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;gap:7px;">
+        <button class="subbtn" onclick="saveEdit(${i})">저장</button>
+        <button class="secbtn" onclick="document.getElementById('sedit${i}').classList.remove('open')">취소</button>
+      </div>
+    </div>
+  </div>`;
+}
+function bindScards(){
+  document.querySelectorAll('.efss').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const ei=el.dataset.ei,val=+el.dataset.val;
+      const c=document.getElementById('estars'+ei);
+      c.dataset.sel=val;
+      c.querySelectorAll('.efss').forEach((s,i)=>s.style.color=i<val?'var(--ac)':'#3a3830');
+    });
+  });
+  document.querySelectorAll('.editbtn').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const i=+btn.dataset.idx;
+      openPwModal('수정',()=>{
+        document.querySelectorAll('.sedit').forEach(p=>p.classList.remove('open'));
+        document.getElementById('sedit'+i).classList.add('open');
+      },i);
+    });
+  });
+  document.querySelectorAll('.delsbtn').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const i=+btn.dataset.idx;
+      if(isAdmin){
+        if(!confirm('삭제할까요?')) return;
+        db.suggests.splice(i,1); save(); renderSuggests(); toast('삭제됐어요');
+      } else {
+        openPwModal('삭제',()=>{
+          if(!confirm('정말 삭제할까요?')) return;
+          db.suggests.splice(i,1); save(); renderSuggests(); toast('삭제됐어요');
+        },i);
+      }
+    });
+  });
+}
+function saveEdit(i){
+  const name=document.getElementById('ename'+i).value.trim();
+  const cat =document.getElementById('ecat'+i).value;
+  const addr=document.getElementById('eaddr'+i).value.trim();
+  const desc=document.getElementById('edesc'+i).value.trim();
+  const rev =document.getElementById('erev'+i).value.trim();
+  const stars=+(document.getElementById('estars'+i).dataset.sel)||db.suggests[i].stars;
+  if(!name) return alert('가게 이름을 입력해주세요');
+  if(!desc) return alert('한 줄 소개를 입력해주세요');
+  db.suggests[i]={...db.suggests[i],name,cat,addr,desc,review:rev,stars};
+  save(); renderSuggests(); refreshMarkers(); toast('수정됐어요! ✅');
+}
+
+/* ══════════════════════════════
+   PW MODAL
+══════════════════════════════ */
+let pwCb=null,pwIdx=null;
+function openPwModal(action,cb,idx){
+  if(isAdmin){cb();return;}
+  pwCb=cb; pwIdx=idx;
+  document.getElementById('pwttl').textContent=`🔒 ${action} 비밀번호 확인`;
+  document.getElementById('pwinput').value='';
+  document.getElementById('pwmodal').classList.add('open');
+  document.getElementById('pwconfirm').onclick=()=>{
+    if(document.getElementById('pwinput').value===db.suggests[pwIdx]?.pw){
+      closePwModal(); pwCb&&pwCb();
+    } else { alert('비밀번호가 틀렸어요 🔒'); }
+  };
+}
+function closePwModal(){ document.getElementById('pwmodal').classList.remove('open'); }
+
+/* ══════════════════════════════
+   ADMIN
+══════════════════════════════ */
+let isAdmin=false;
+function openAdm(){ document.getElementById('admmodal').classList.add('open'); }
+function closeAdm(){ document.getElementById('admmodal').classList.remove('open'); }
+function doAdmLogin(){
+  if(document.getElementById('admpw').value===ADMIN_PW){
+    isAdmin=true;
+    document.getElementById('admst').textContent='✅ 관리자';
+    document.getElementById('admst').style.color='#27ae60';
+    closeAdm();
+    renderList(document.querySelector('.ctab.active')?.dataset.cat||'전체');
+    renderSuggests();
+    toast('관리자 모드 활성화 🔓');
+  } else { alert('비밀번호가 틀렸습니다'); }
+}
+
+/* ══════════════════════════════
+   INIT
+══════════════════════════════ */
+renderList('전체');
+renderSuggests();
+// 지도는 DOM 완전 로드 후 초기화
+window.addEventListener('load', initMap);
+</script>
+</body>
+</html>
